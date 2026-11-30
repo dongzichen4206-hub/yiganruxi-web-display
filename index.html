@@ -129,14 +129,14 @@ $('mobileResetBtn').addEventListener('click',()=>{window.setPuppetRods?.([{x:0,y
 })();
 </script>
 
-<button id="quickCameraBtn" type="button">📷 四杆识别（离线修复版）</button>
+<button id="quickCameraBtn" type="button">📷 四杆识别 v4 · 稳定版</button>
 <section id="cameraPanel" class="camera-cover" role="dialog" aria-modal="true" aria-label="后摄四杆视觉识别">
-  <div class="cam-head"><strong>◉ 四杆视觉识别 · DICT_4X4_50</strong><button id="camClose">返回舞台 ×</button></div>
+  <div class="cam-head"><strong>◉ 四杆视觉识别 v4 · 稳定性诊断</strong><button id="camClose">返回舞台 ×</button></div>
   <div class="tag-list" id="camTags"><span class="tag-chip" data-tag="0">ID 0</span><span class="tag-chip" data-tag="1">ID 1</span><span class="tag-chip" data-tag="2">ID 2</span><span class="tag-chip" data-tag="3">ID 3</span></div>
-  <div class="camera-view"><video id="camVideo" autoplay muted playsinline webkit-playsinline style="display:none"></video><canvas id="camCanvas" width="640" height="360"></canvas></div>
+  <div class="cam-row" style="font-size:12px"><label for="detectSize">处理分辨率：</label><select id="detectSize" style="font-size:14px;background:#38281e;color:#f9e5c3;border:1px solid #94745b;border-radius:6px;padding:5px"><option value="480">480（低耗电）</option><option value="640" selected>640（推荐）</option><option value="720">720（小标记）</option></select><span id="camDebug" style="color:#dcc7a8">检测统计等待中</span></div><div class="camera-view"><video id="camVideo" autoplay muted playsinline webkit-playsinline style="display:none"></video><canvas id="camCanvas" width="640" height="360"></canvas></div>
   <div class="cam-row"><button class="primary" id="camStart">开启后置摄像头</button><button id="camCalibrate">四杆归零校准</button><button id="camStop">关闭摄像头</button><span class="cam-status" id="camStatus">未开启摄像头</span></div>
-  <p class="cam-hint">将手机横屏插入支架，后摄对准识别仓；四个编号标记全部入镜后，保持操杆在中立位置并点击「四杆归零校准」。返回舞台后会继续识别，实体操杆可驱动皮影。镜头看不到的标记会保留最后姿态。</p>
-  <div class="cam-error" id="camError"></div><div class="camera-footer">需 Safari 通过 HTTPS 访问并允许摄像头；识别引擎内置，无需联网加载模块。识别仅在手机本地运行，不上传视频。使用原先生成的 DICT_4X4_50 ID 0–3 标签。</div>
+  <p class="cam-hint">先将 ID 0 静止、平放、正对镜头测试。绿色框表示这一帧真实识别成功；黄色框表示最近 0.55 秒的位置保持，并不代表当前识别成功。稳定后再加入四根杆、执行四杆归零校准。</p>
+  <div class="cam-error" id="camError"></div><div class="camera-footer">需 Safari 通过 HTTPS 访问并允许摄像头；识别引擎内置，无需联网加载模块。v4 使用多阈值检测及短时跟踪保持。识别仅在手机本地运行，不上传视频。使用原先生成的 DICT_4X4_50 ID 0–3 标签。</div>
 </section>
 <script>
 // Self-contained MVP detector for OpenCV DICT_4X4_50, IDs 0–3.
@@ -146,7 +146,7 @@ const $=id=>document.getElementById(id);
 const panel=$('cameraPanel'), video=$('camVideo'), canvas=$('camCanvas');
 const ctx=canvas.getContext('2d',{willReadFrequently:true});
 const markerPatterns=[[[1,1,1,1,1,1],[1,0,1,0,0,1],[1,1,0,1,0,1],[1,1,1,0,0,1],[1,1,1,0,1,1],[1,1,1,1,1,1]],[[1,1,1,1,1,1],[1,1,1,1,1,1],[1,0,0,0,0,1],[1,0,1,1,0,1],[1,0,1,0,1,1],[1,1,1,1,1,1]],[[1,1,1,1,1,1],[1,1,1,0,0,1],[1,1,1,0,0,1],[1,1,1,0,1,1],[1,0,0,1,0,1],[1,1,1,1,1,1]],[[1,1,1,1,1,1],[1,0,1,1,0,1],[1,0,1,1,0,1],[1,1,0,1,1,1],[1,1,0,0,1,1],[1,1,1,1,1,1]]];
-let stream=null,running=false,raf=0,lastDetect=0,seen=[],lostError=false;
+let stream=null,running=false,raf=0,lastDetect=0,seen=[],lostError=false;const cache=new Map();let processed=0,hits=0;
 function show(){panel.classList.add('active');document.body.classList.add('camera-active');document.body.classList.remove('show-help','show-pads')}
 function hide(){panel.classList.remove('active');document.body.classList.remove('camera-active')}
 for(const id of ['cameraOpenBtn','quickCameraBtn','mobileCameraBtn'])$(id)?.addEventListener('click',show);
@@ -160,61 +160,85 @@ function decode(grid){let best=null;for(let id=0;id<4;id++)for(let rot=0;rot<4;r
  if(best===null||errors<best.errors)best={id,errors};
  }return best&&best.errors<=2?best:null}
 function detect(frame,w,h){
- const {data}=frame,gray=new Uint8Array(w*h),black=new Uint8Array(w*h),visited=new Uint8Array(w*h);
- // Adaptive 25px neighborhood grayscale threshold to tolerate gradients.
- const integral=new Uint32Array((w+1)*(h+1));
+ const {data}=frame,gray=new Uint8Array(w*h),integral=new Uint32Array((w+1)*(h+1));
+ const hist=new Uint32Array(256);
+ let minG=255,maxG=0;
  for(let y=0;y<h;y++){
-  let row=0;for(let x=0;x<w;x++){
-   let k=(y*w+x)*4,v=(data[k]*77+data[k+1]*150+data[k+2]*29)>>8;
-   gray[y*w+x]=v;row+=v;integral[(y+1)*(w+1)+x+1]=integral[y*(w+1)+x+1]+row;
+  let sum=0;for(let x=0;x<w;x++){
+   const i=y*w+x,k=i*4,v=(data[k]*77+data[k+1]*150+data[k+2]*29)>>8;
+   gray[i]=v;hist[v]++;if(v<minG)minG=v;if(v>maxG)maxG=v;
+   sum+=v;integral[(y+1)*(w+1)+x+1]=integral[y*(w+1)+x+1]+sum;
   }
  }
+ // Otsu global threshold is resilient when a printed marker has large black regions.
+ let total=w*h,weighted=0;for(let i=0;i<256;i++)weighted+=i*hist[i];
+ let best=-1,bgW=0,bgSum=0,otsu=110;
+ for(let i=0;i<256;i++){
+  bgW+=hist[i];if(bgW===0||bgW===total)continue;bgSum+=i*hist[i];
+  const fgW=total-bgW,d=(bgSum/bgW-(weighted-bgSum)/fgW);
+  const score=bgW*fgW*d*d;if(score>best){best=score;otsu=i}
+ }
+ const bw1=new Uint8Array(total),bw2=new Uint8Array(total);
+ // Combine local and global thresholds: choose best decoded candidate, not arbitrary colour patches.
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const r=14,x0=Math.max(0,x-r),x1=Math.min(w-1,x+r),y0=Math.max(0,y-r),y1=Math.min(h-1,y+r);
+  const i=y*w+x,r=11,x0=Math.max(0,x-r),x1=Math.min(w-1,x+r),y0=Math.max(0,y-r),y1=Math.min(h-1,y+r);
   const sum=integral[(y1+1)*(w+1)+x1+1]-integral[y0*(w+1)+x1+1]-integral[(y1+1)*(w+1)+x0]+integral[y0*(w+1)+x0];
   const mean=sum/((x1-x0+1)*(y1-y0+1));
-  black[y*w+x]=(gray[y*w+x]<mean-13)?1:0;
+  bw1[i]=(gray[i]<mean-9)?1:0;
+  bw2[i]=(gray[i]<otsu && gray[i]<mean+12)?1:0;
  }
- const markers=[],queue=new Int32Array(w*h);
- for(let y=2;y<h-2;y+=2)for(let x=2;x<w-2;x+=2){
-  const start=y*w+x;if(!black[start]||visited[start])continue;
-  let head=0,tail=1;queue[0]=start;visited[start]=1;
-  let minX=x,maxX=x,minY=y,maxY=y,sumX=0,sumY=0;
-  let tl={s:1e8,x,y},tr={s:-1e8,x,y},br={s:-1e8,x,y},bl={s:1e8,x,y};
-  while(head<tail){const i=queue[head++],px=i%w,py=(i/w)|0;sumX+=px;sumY+=py;
-   if(px<minX)minX=px;if(px>maxX)maxX=px;if(py<minY)minY=py;if(py>maxY)maxY=py;
-   const s=px+py,d=px-py;
-   if(s<tl.s)tl={s,x:px,y:py};if(d>tr.s)tr={s:d,x:px,y:py};if(s>br.s)br={s,x:px,y:py};if(d<bl.s)bl={s:d,x:px,y:py};
-   const next=[i-1,i+1,i-w,i+w];for(const j of next){if(j<0||j>=w*h||visited[j]||!black[j])continue;const qx=j%w;if(Math.abs(qx-px)>1)continue;visited[j]=1;queue[tail++]=j}
+ const markers=[],queue=new Int32Array(total), stats={otsu,minG,maxG,components:0,candidates:0,decoded:0};
+ function components(black){
+  const visited=new Uint8Array(total);
+  for(let y=2;y<h-2;y+=2)for(let x=2;x<w-2;x+=2){
+   const start=y*w+x;if(!black[start]||visited[start])continue;
+   let head=0,tail=1;queue[0]=start;visited[start]=1;
+   let minX=x,maxX=x,minY=y,maxY=y;
+   let tl={s:1e8,x,y},tr={s:-1e8,x,y},br={s:-1e8,x,y},bl={s:1e8,x,y};
+   while(head<tail){
+    const i=queue[head++],px=i%w,py=(i/w)|0;
+    if(px<minX)minX=px;if(px>maxX)maxX=px;if(py<minY)minY=py;if(py>maxY)maxY=py;
+    const a=px+py,b=px-py;
+    if(a<tl.s)tl={s:a,x:px,y:py};if(b>tr.s)tr={s:b,x:px,y:py};
+    if(a>br.s)br={s:a,x:px,y:py};if(b<bl.s)bl={s:b,x:px,y:py};
+    for(const j of [i-1,i+1,i-w,i+w]){
+     if(j<0||j>=total||visited[j]||!black[j])continue;
+     if(Math.abs(j%w-px)>1)continue;visited[j]=1;queue[tail++]=j;
+    }
+   }
+   stats.components++;
+   const rw=maxX-minX+1,rh=maxY-minY+1;
+   if(rw<21||rh<21||rw>Math.min(w*.68,450)||rh>Math.min(h*.88,450)||rw/rh<.42||rw/rh>2.4||tail<rw*1.3)continue;
+   const corners=[tl,tr,br,bl];
+   const area=Math.abs(corners.reduce((sum,p,i)=>{const q=corners[(i+1)%4];return sum+p.x*q.y-q.x*p.y},0))/2;
+   if(area<rw*rh*.30)continue;
+   stats.candidates++;
+   const sample=(u,v)=>{
+    const sx=(1-u)*(1-v)*tl.x+u*(1-v)*tr.x+u*v*br.x+(1-u)*v*bl.x;
+    const sy=(1-u)*(1-v)*tl.y+u*(1-v)*tr.y+u*v*br.y+(1-u)*v*bl.y;
+    return gray[Math.max(0,Math.min(h-1,Math.round(sy)))*w+Math.max(0,Math.min(w-1,Math.round(sx)))];
+   };
+   const vals=Array.from({length:6},(_,r)=>Array.from({length:6},(_,c)=>{
+    let v=0;for(const [dx,dy] of [[0,0],[-.10,0],[.10,0],[0,-.10],[0,.10]])v+=sample((c+.5+dx)/6,(r+.5+dy)/6);
+    return v/5;
+   }));
+   const sorted=vals.flat().sort((a,b)=>a-b),lo=sorted[7],hi=sorted[29];
+   if(hi-lo<25)continue;
+   const threshold=(lo+hi)/2;
+   const bits=vals.map(row=>row.map(v=>v<threshold?1:0));
+   const border=bits[0].concat(bits[5],bits.slice(1,5).flatMap(row=>[row[0],row[5]]));
+   if(border.filter(x=>x===1).length<16)continue;
+   const result=decode(bits);if(!result)continue;
+   stats.decoded++;
+   const cx=(tl.x+tr.x+br.x+bl.x)/4,cy=(tl.y+tr.y+br.y+bl.y)/4;
+   const old=markers.find(m=>m.id===result.id);
+   const quality=area/(1+result.errors*3);
+   if(!old||quality>old.quality){if(old)markers.splice(markers.indexOf(old),1);markers.push({id:result.id,x:cx/w,y:cy/h,corners,area,quality,errors:result.errors})}
   }
-  const bw=maxX-minX+1,bh=maxY-minY+1;
-  if(bw<31||bh<31||bw>Math.min(w*.53,350)||bh>Math.min(h*.75,300)||bw/bh<.48||bw/bh>2.1||tail<bw*1.4)continue;
-  const corners=[tl,tr,br,bl];
-  // Reject thin lines and degenerate quadrilaterals.
-  const area=Math.abs(corners.reduce((s,p,i)=>{const q=corners[(i+1)%4];return s+p.x*q.y-q.x*p.y},0))/2;
-  if(area<bw*bh*.38)continue;
-  // Sample 6x6 marker grid using bilinear quadrilateral mapping, border included.
-  const sample=(u,v)=>{
-    const x=(1-u)*(1-v)*tl.x+u*(1-v)*tr.x+u*v*br.x+(1-u)*v*bl.x;
-    const y=(1-u)*(1-v)*tl.y+u*(1-v)*tr.y+u*v*br.y+(1-u)*v*bl.y;
-    return gray[Math.max(0,Math.min(h-1,Math.round(y)))*w+Math.max(0,Math.min(w-1,Math.round(x)))];
-  };
-  const vals=Array.from({length:6},(_,r)=>Array.from({length:6},(_,c)=>{
-   let sum=0;for(const [du,dv] of [[0,0],[-.13,0],[.13,0],[0,-.13],[0,.13]])sum+=sample((c+.5+du)/6,(r+.5+dv)/6);
-   return sum/5;
-  }));
-  const flat=vals.flat().sort((a,b)=>a-b),lo=flat[9],hi=flat[26];
-  if(hi-lo<35)continue;
-  const threshold=(lo+hi)/2;
-  const bits=vals.map(row=>row.map(v=>v<threshold?1:0));
-  const border=bits[0].concat(bits[5],bits.slice(1,5).flatMap(row=>[row[0],row[5]]));
-  if(border.filter(x=>x===1).length<17)continue;
-  const result=decode(bits);if(!result)continue;
-  const cx=(tl.x+tr.x+br.x+bl.x)/4,cy=(tl.y+tr.y+br.y+bl.y)/4;
-  const old=markers.find(m=>m.id===result.id);
-  if(!old||area>old.area){if(old)markers.splice(markers.indexOf(old),1);markers.push({id:result.id,x:cx/w,y:cy/h,corners,area})}
  }
- return markers;
+ components(bw1);
+ if(markers.length<4)components(bw2);
+ return {markers,stats};
 }
 async function start(){
  if(running){show();return}
@@ -227,18 +251,32 @@ async function start(){
  }catch(e){stop();status('摄像头启动失败：'+(e?.name||'Error')+' · '+(e?.message||e),true)}
  finally{$('camStart').disabled=false}
 }
-function stop(){running=false;cancelAnimationFrame(raf);raf=0;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;seen=[];badges([])}
+function stop(){running=false;cancelAnimationFrame(raf);raf=0;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;seen=[];cache.clear();processed=0;hits=0;badges([])}
 function loop(now){if(!running)return;raf=requestAnimationFrame(loop);
- if(now-lastDetect<130||video.readyState<2||!video.videoWidth)return;
- lastDetect=now;const w=480,h=Math.max(220,Math.round(w*video.videoHeight/video.videoWidth));
+ if(now-lastDetect<170||video.readyState<2||!video.videoWidth)return;
+ lastDetect=now;const w=Number($('detectSize').value)||640,h=Math.max(240,Math.round(w*video.videoHeight/video.videoWidth));
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  ctx.drawImage(video,0,0,w,h);
  try{
-  const markers=detect(ctx.getImageData(0,0,w,h),w,h);
-  seen=markers.map(m=>m.id);badges(seen);
-  for(const m of markers){ctx.lineWidth=3;ctx.strokeStyle='#4ef3b4';ctx.beginPath();m.corners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.stroke();ctx.fillStyle='#4ef3b4';ctx.font='bold 20px sans-serif';ctx.fillText('ID '+m.id,m.corners[0].x,m.corners[0].y-6)}
+  const {markers,stats}=detect(ctx.getImageData(0,0,w,h),w,h);
+  processed++;if(markers.length)hits++;
+  seen=markers.map(m=>m.id);
+  const stamp=performance.now();
+  for(const m of markers)cache.set(m.id,{...m,time:stamp});
+  const held=[...cache.values()].filter(m=>stamp-m.time<550);
+  badges(seen);
+  for(const m of held){
+   const fresh=seen.includes(m.id);
+   ctx.lineWidth=3;ctx.strokeStyle=fresh?'#4ef3b4':'#ffce79';ctx.beginPath();
+   m.corners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.stroke();
+   ctx.fillStyle=fresh?'#4ef3b4':'#ffce79';ctx.font='bold 18px sans-serif';
+   ctx.fillText('ID '+m.id+(fresh?'':' (保持)'),m.corners[0].x,Math.max(18,m.corners[0].y-6));
+  }
+  // Hold for at most 550ms; only fresh measurements update the puppet.
   if(markers.length)window.updatePuppetFromMarkers?.({markers:markers.map(({id,x,y})=>({id,x,y}))});
-  status('已识别 '+seen.length+'/4 · '+(seen.length===4?'四杆全部可见，可以校准':'将标记正面朝向镜头，适当靠近并增加照明'));
+  const rate=processed?Math.round(hits/processed*100):0;
+  $('camDebug').textContent=`采样 ${w}×${h} · 阈值 ${stats.otsu} · 候选 ${stats.candidates} · 解码 ${stats.decoded} · 有标记帧 ${rate}%`;
+  status(`本帧 ${seen.length}/4 · 短时保持 ${held.length}/4 · ${seen.length===4?'可以校准':'绿色=本帧识别，黄色=短暂保持'}`);
  }catch(e){stop();status('本地识别错误：'+e.message,true)}
 }
 $('camStart').addEventListener('click',start);
