@@ -49,9 +49,15 @@
  .mobile-panel-head{bottom:min(66vh,260px)}
  .scene-title{top:calc(env(safe-area-inset-top) + 46px)}.scene-mode{top:calc(env(safe-area-inset-top) + 45px)}
 }
+
+/* Camera tracking add-on */
+#cameraOpenBtn{background:#8f3e2f;border-color:#c78561;color:#fff4dd}
+.camera-cover{position:fixed;inset:0;z-index:200;background:rgba(12,8,7,.96);display:none;flex-direction:column;padding:max(env(safe-area-inset-top),10px) max(env(safe-area-inset-right),12px) max(env(safe-area-inset-bottom),10px) max(env(safe-area-inset-left),12px);overflow:auto}
+.camera-cover.active{display:flex}.cam-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}.cam-head strong{font-size:16px}.cam-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:9px 0}.cam-row button,.cam-head button{background:#563324;color:#fff2d5;border:1px solid #986a4a;border-radius:9px;padding:9px 12px;cursor:pointer}.cam-row button.primary{background:#a64c35}.camera-view{background:#111;border:1px solid #725342;border-radius:12px;position:relative;overflow:hidden;min-height:160px;flex:1;display:flex;align-items:center;justify-content:center}.camera-view canvas{max-width:100%;max-height:55dvh;object-fit:contain}.cam-hint{font-size:12px;color:#dac29d;line-height:1.55;margin:8px 0}.cam-status{font-size:12px;color:#ffd294}.tag-list{display:flex;gap:7px}.tag-chip{font-size:12px;padding:6px 9px;border:1px solid #695144;color:#b99b78;border-radius:7px}.tag-chip.found{background:#264c40;border-color:#52ad8b;color:#d9ffef}.cam-error{color:#ffbb9d;font-size:13px;white-space:pre-wrap}.camera-footer{font-size:11px;color:#bba185}
+@media(max-width:800px){.camera-cover{padding:8px max(env(safe-area-inset-right),9px) max(env(safe-area-inset-bottom),8px) max(env(safe-area-inset-left),9px)}.camera-view canvas{max-height:46dvh}.cam-head strong{font-size:14px}.cam-row button{padding:7px 9px}.camera-view{min-height:120px}}
 </style>
 </head><body><div class="shell">
-<header><div class="brand"><div class="seal">华县<br>皮影</div><div><h1>一杆入戏</h1><p>DIGITAL SHADOW PUPPET THEATER</p></div></div><div class="top-controls"><span class="status"><span class="dot" id="connDot"></span><span id="connText">模拟控制</span></span><button class="pill" id="demoBtn" aria-pressed="false">自动演示</button><button class="pill" id="fullscreenBtn">全屏</button></div></header>
+<header><div class="brand"><div class="seal">华县<br>皮影</div><div><h1>一杆入戏</h1><p>DIGITAL SHADOW PUPPET THEATER</p></div></div><div class="top-controls"><span class="status"><span class="dot" id="connDot"></span><span id="connText">模拟控制</span></span><button class="pill" id="cameraOpenBtn">◉ 识别四杆</button><button class="pill" id="demoBtn" aria-pressed="false">自动演示</button><button class="pill" id="fullscreenBtn">全屏</button></div></header>
 <div class="main"><div class="stage" id="stage"><div class="scene-title">第一幕 · 春日相逢</div><div class="scene-mode" id="modeLabel">体验模式</div>
 <svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-label="动态数字皮影戏场景"><defs>
 <radialGradient id="paper"><stop stop-color="#ffedc3"/><stop offset=".68" stop-color="#f5ce96"/><stop offset="1" stop-color="#c9885c"/></radialGradient><pattern id="grain" width="47" height="47" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".8" fill="#733c27" opacity=".16"/><circle cx="24" cy="34" r=".6" fill="#733c27" opacity=".1"/></pattern><linearGradient id="cloth" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d66a39"/><stop offset=".5" stop-color="#b7422f"/><stop offset="1" stop-color="#6f2928"/></linearGradient><linearGradient id="gold"><stop stop-color="#edbd66"/><stop offset="1" stop-color="#bd7c3e"/></linearGradient></defs>
@@ -86,7 +92,7 @@
 </svg><div class="stage-bottom" id="stageCaption">移动操杆，让皮影活起来</div></div>
 <aside class="sidebar"><div class="section-tag">INTERACTIVE THEATER</div><h2>让皮影，听你的。</h2><p>在真实的四根操杆之间，找回传统皮影的操纵乐趣。先练习一个动作，再完成自己的小剧场。</p><div class="step"><strong id="stepTitle">01 · 初识操杆</strong><span id="stepDesc">拖动下方的①控制盘，让皮影人物左右移动。</span></div><div class="button-bar"><button id="prevStep" class="action">上一步</button><button id="nextStep" class="action primary">下一步 →</button></div><div class="advanced"><details><summary>连接视觉识别数据（进阶）</summary><div class="urlbox"><input id="wsUrl" aria-label="WebSocket地址" placeholder="ws://192.168.4.1:81" value="ws://192.168.4.1:81"><button class="action" id="wsBtn" style="flex:0 0 auto">连接</button></div><div class="camera-note">当前为显示端，不直接调用摄像头。识别端发送 ID 0–3 的归一化位置数据即可驱动人物。手机浏览器通过 HTTPS 打开时，请使用安全 WebSocket（wss://）。</div></details></div><div class="hint" id="dataHint">控制测试：拖动四个控制盘；双击任一控制盘可归零。自动演示可用于展示动画。</div></aside></div>
 
-<div class="mobile-bar" aria-label="手机操作工具栏"><button class="primary" id="mobilePadsBtn">◎ 模拟四杆</button><button id="mobileResetBtn">↺ 复位</button><button id="mobileHelpBtn">? 帮助</button></div>
+<div class="mobile-bar" aria-label="手机操作工具栏"><button class="primary" id="mobileCameraBtn">◉ 视觉识别</button><button id="mobilePadsBtn">◎ 模拟四杆</button><button id="mobileResetBtn">↺ 复位</button><button id="mobileHelpBtn">? 帮助</button></div>
 <div class="mobile-panel-head"><strong>四杆控制 · 拖动摇杆模拟</strong><button id="mobileCloseBtn">收起 ×</button></div>
 <div class="landscape-tip">↻ 横屏体验效果更佳</div>
 <div class="mobile-help" id="mobileHelp"><div class="help-card"><h2>一杆入戏 · 操作指南</h2><p>① 身体移动　② 左臂动作<br>③ 身体姿态　④ 右臂动作</p><p>点击「模拟四杆」即可用触屏控制人物；也可以使用顶部「自动演示」。</p><p><strong>当前版本仅为显示与模拟控制端。</strong> 还未集成 iPhone 后摄 ArUco 识别，实体操杆暂不能直接驱动人物。</p><button id="mobileHelpClose">开始体验</button></div></div>
@@ -118,4 +124,91 @@ $('mobileHelpClose').addEventListener('click',()=>document.body.classList.remove
 $('mobileResetBtn').addEventListener('click',()=>{window.setPuppetRods?.([{x:0,y:0},{x:0,y:0},{x:0,y:0},{x:0,y:0}]);});
 })();
 </script>
-</body></html>
+
+<section id="cameraPanel" class="camera-cover" role="dialog" aria-modal="true" aria-label="后摄四杆视觉识别">
+  <div class="cam-head"><strong>◉ 四杆视觉识别 · DICT_4X4_50</strong><button id="camClose">返回舞台 ×</button></div>
+  <div class="tag-list" id="camTags"><span class="tag-chip" data-tag="0">ID 0</span><span class="tag-chip" data-tag="1">ID 1</span><span class="tag-chip" data-tag="2">ID 2</span><span class="tag-chip" data-tag="3">ID 3</span></div>
+  <div class="camera-view"><video id="camVideo" autoplay muted playsinline webkit-playsinline style="display:none"></video><canvas id="camCanvas" width="640" height="360"></canvas></div>
+  <div class="cam-row"><button class="primary" id="camStart">开启后置摄像头</button><button id="camCalibrate">四杆归零校准</button><button id="camStop">关闭摄像头</button><span class="cam-status" id="camStatus">未开启摄像头</span></div>
+  <p class="cam-hint">将手机横屏插入支架，后摄对准识别仓；四个编号标记全部入镜后，保持操杆在中立位置并点击「四杆归零校准」。返回舞台后会继续识别，实体操杆可驱动皮影。镜头看不到的标记会保留最后姿态。</p>
+  <div class="cam-error" id="camError"></div><div class="camera-footer">需 Safari 通过 HTTPS 访问并允许摄像头；首次加载识别引擎需要网络。识别仅在手机本地运行，不上传视频。使用原先生成的 DICT_4X4_50 ID 0–3 标签。</div>
+</section>
+<script type="module">
+const $ = id => document.getElementById(id);
+const panel=$('cameraPanel'),video=$('camVideo'),canvas=$('camCanvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+let stream=null,detector=null,raf=0,lastDetection=0,seen=[],running=false,modelReady=false,enginePromise=null;
+function show(){panel.classList.add('active');document.body.classList.remove('show-help','show-pads')}
+function hide(){panel.classList.remove('active')}
+$('cameraOpenBtn').addEventListener('click',show);
+$('mobileCameraBtn').addEventListener('click',show);
+$('camClose').addEventListener('click',hide);
+function message(t,error=false){$('camStatus').textContent=t;if(error)$('camError').textContent=t;else $('camError').textContent=''}
+function badges(ids){for(const el of $('camTags').children)el.classList.toggle('found',ids.includes(Number(el.dataset.tag)))}
+async function loadEngine(){
+  if(enginePromise)return enginePromise;
+  enginePromise=(async()=>{
+    const [{Detector,Dictionary},{default:definition}]=await Promise.all([
+      import('https://esm.sh/js-aruco3'),
+      import('https://esm.sh/js-aruco3/dictionaries/dict-4x4-50')
+    ]);
+    detector=new Detector({dictionary:new Dictionary(definition)});
+    modelReady=true;
+  })();
+  try{await enginePromise}catch(e){enginePromise=null;throw e}
+}
+async function start(){
+  if(running){show();return}
+  if(!navigator.mediaDevices?.getUserMedia){message('需要 HTTPS 地址和 Safari 摄像头权限；本地 file:// 预览可能无法调用摄像头。',true);return}
+  $('camStart').disabled=true;
+  message('正在请求后置摄像头权限…');
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    video.srcObject=stream;
+    await video.play();
+    message('正在加载 ArUco 识别引擎…');
+    await loadEngine();
+    running=true;lastDetection=0;frame(performance.now());
+  }catch(e){
+    stop();
+    message('无法启动识别：'+(e?.message||e)+'。请确认 HTTPS、相机权限和网络。',true);
+  }finally{$('camStart').disabled=false}
+}
+function stop(){
+  running=false;cancelAnimationFrame(raf);raf=0;
+  stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
+  seen=[];badges([]);if(!$('camError').textContent)message('摄像头已关闭');
+}
+function frame(now){
+  if(!running)return;
+  raf=requestAnimationFrame(frame);
+  if(now-lastDetection<85 || video.readyState<2)return;
+  lastDetection=now;
+  const w=640,h=Math.max(240,Math.round(w*video.videoHeight/video.videoWidth));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  ctx.drawImage(video,0,0,w,h);
+  let markers=[];
+  try{markers=detector.detect(ctx.getImageData(0,0,w,h))||[]}
+  catch(e){message('识别引擎运行异常：'+e.message,true);stop();return}
+  const recognized=[],coords=[];
+  for(const m of markers){
+    if(!Number.isInteger(m.id)||m.id<0||m.id>3||!m.corners?.length)continue;
+    const cx=m.corners.reduce((a,p)=>a+p.x,0)/m.corners.length;
+    const cy=m.corners.reduce((a,p)=>a+p.y,0)/m.corners.length;
+    coords.push({id:m.id,x:cx/w,y:cy/h});recognized.push(m.id);
+    ctx.lineWidth=2.5;ctx.strokeStyle='#4ef3b4';ctx.beginPath();m.corners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.stroke();
+    ctx.fillStyle='#4ef3b4';ctx.font='bold 19px sans-serif';ctx.fillText('ID '+m.id,cx+8,cy-8);
+  }
+  seen=recognized;badges(recognized);
+  if(coords.length)window.updatePuppetFromMarkers?.({markers:coords});
+  if(!$('camError').textContent)message('已识别 '+recognized.length+'/4 · '+(recognized.length===4?'可以校准':'移动或调整手机，让四个标记都入镜'));
+}
+$('camStart').addEventListener('click',start);
+$('camStop').addEventListener('click',()=>{stop();message('摄像头已关闭')});
+$('camCalibrate').addEventListener('click',()=>{
+  if(seen.length!==4 || new Set(seen).size!==4){message('请确保 ID 0、1、2、3 都同时可见，再校准。',true);return}
+  window.calibratePuppet?.();
+  message('四杆基准已清除，下一帧将以当前杆位归零。');
+});
+window.addEventListener('pagehide',stop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){stop();message('已暂停摄像头，返回后请重新开启')}});
+</script></body></html>
