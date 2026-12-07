@@ -1,0 +1,24 @@
+{
+  "name": "一杆入戏 · 数字皮影",
+  "short_name": "一杆入戏",
+  "description": "手机后摄四杆识别与数字皮影互动",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#170f0e",
+  "theme_color": "#1a1110",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
